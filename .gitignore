@@ -66,11 +66,6 @@ cover/
 *.sqlite3
 envr
 .envr
-# Project specific
-faiss_jobs.index
-job_data.pkl
-*.db
-*.log
 
 # VS Code / IDEs
 .vscode/
