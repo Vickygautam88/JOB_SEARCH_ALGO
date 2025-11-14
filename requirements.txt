@@ -6,4 +6,5 @@ torch==2.2.2
 transformers==4.44.2
 sentence-transformers==5.1.1
 faiss-cpu==1.7.4
-streamlit==1.37.0
+fastapi
+apscheduler

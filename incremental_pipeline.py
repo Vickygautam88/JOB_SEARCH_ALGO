@@ -8,7 +8,7 @@ import time
 # -----------------------------
 # Set refresh interval (seconds)
 # -----------------------------
-refresh_interval = 5
+refresh_interval = 60 
 
 while True:
     print("⏳ Checking for new jobs...")
@@ -16,7 +16,7 @@ while True:
     # 1. Fetch all jobs from MySQL
     df_all = fetch_all_jobs()
 
-    # 2. Load existing job IDs (from pickle)
+    # 2. Load existing job data
     try:
         with open("job_data.pkl", "rb") as f:
             df_old = pickle.load(f)
@@ -35,10 +35,10 @@ while True:
 
     print(f"🔎 Found {len(df_new)} new job(s). Generating embeddings...")
 
-    # 4. Generate embeddings (returns job_ids + vectors)
+    # 4. Generate embeddings (now returns job_ids, embeddings)
     job_ids, embeddings = generate_job_embeddings(df_new)
 
-    # 5. Update FAISS index
+    # 5. Update FAISS index (send all three)
     create_or_update_job_index(embeddings, job_ids)
 
     # 6. Update job_data.pkl (cache all jobs)
@@ -50,5 +50,5 @@ while True:
     with open("job_data.pkl", "wb") as f:
         pickle.dump(df_updated, f)
 
-    print("✅ FAISS index and job data updated successfully! Waiting for next check...")
+    print("✅ FAISS index, and job data updated successfully! Waiting for next check...")
     time.sleep(refresh_interval)

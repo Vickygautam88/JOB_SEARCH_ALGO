@@ -18,15 +18,15 @@ def generate_job_embeddings(df):
 
     for _, row in df.iterrows():
         text = (
-            f"Job at {row['company_name']}: "
-            f"{row['job_title']} requiring skills {row['job_key_skills']} "
-            f"in {row['job_city']}, average salary {row['avg_salary']}, "
-            f"job created at {row['job_created_at']}"
+            f"{row['job_title']} at {row['company_name']} "
+            f"in {row['job_city']}. "
+            f"Required skills: {row['job_key_skills']}. "
+            f"Average salary: {row['average_salary']}. "
         )
+
         texts.append(text)
-        ids.append(row['job_id'])   # keep job_id separate, not in embedding
+        ids.append(row["job_id"])
 
-    # Encode all texts at once
+
     embeddings = model.encode(texts, show_progress_bar=True)
-
-    return ids, np.array(embeddings).astype("float32")
+    return ids, np.array(embeddings).astype("float32") 
