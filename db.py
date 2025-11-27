@@ -4,21 +4,28 @@ import pandas as pd
 def fetch_all_jobs():
     """Fetch all jobs from the MySQL database"""
     conn = mysql.connector.connect(
-        host="localhost",
-        user="root",
-        password="Ram@1234",   # ⚠️ replace with your actual password
-        database="upgraded_jobs_db"
+        host="remark-db.cus0iutxtxoy.ap-south-1.rds.amazonaws.com",
+        user="remarkawsdb",
+        password="nHDL]&<P9Oj-~lKvre5d#rUSJKH?",
+        database="remarkhr",
+        port=3306
     )
     cursor = conn.cursor()
 
     # Fetch all records from jobs table
     cursor.execute("""
         SELECT
-            job_id, company_id,
-            company_name, job_title, job_key_skills,
-            job_minimum_salary, job_maximum_salary,
-            job_city
-        FROM jobs
+            j.job_id,
+            j.company_id,               
+            c.company_name,
+            j.job_title,
+            j.job_key_skills,
+            j.job_minimum_salary,
+            j.job_maximum_salary,
+            j.job_city
+        FROM jobs AS j
+        JOIN company AS c
+            ON j.company_id = c.company_id;
     """)
     rows = cursor.fetchall()
     cursor.close()

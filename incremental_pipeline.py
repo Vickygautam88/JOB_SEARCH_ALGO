@@ -3,14 +3,8 @@ from embeddings import generate_job_embeddings
 from faiss_index import create_or_update_job_index
 import pickle
 import pandas as pd
-import time
 
-# -----------------------------
-# Set refresh interval (seconds)
-# -----------------------------
-refresh_interval = 60 
-
-while True:
+def incremental_main():
     print("⏳ Checking for new jobs...")
 
     # 1. Fetch all jobs from MySQL
@@ -30,8 +24,7 @@ while True:
 
     if df_new.empty:
         print("No new jobs found. Waiting...")
-        time.sleep(refresh_interval)
-        continue
+        return True
 
     print(f"🔎 Found {len(df_new)} new job(s). Generating embeddings...")
 
@@ -51,4 +44,4 @@ while True:
         pickle.dump(df_updated, f)
 
     print("✅ FAISS index, and job data updated successfully! Waiting for next check...")
-    time.sleep(refresh_interval)
+    return True

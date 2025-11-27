@@ -1,84 +1,57 @@
-import numpy as np
-from sentence_transformers import SentenceTransformer
-import pandas as pd
-
-# Load your FAISS index and job data once globally
+# ===================================================================================
 import faiss
 import pickle
-
-index = faiss.read_index("faiss_jobs.index")
-with open("job_data.pkl", "rb") as f:
-    df = pickle.load(f)
-
-# Normalize column names
-df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
-
-# Load sentence transformer model once
-model = SentenceTransformer("multi-qa-mpnet-base-dot-v1")
-
-
-def search_jobs(request):
+import os
+import numpy as np
+ 
+ 
+def create_or_update_job_index(embeddings, job_ids):
     """
-    Perform semantic search on jobs using FAISS with optional filters.
-    
-    request: object containing
-        query: str
-        location: str | None
-        top_k: int
-        salary_filter: str | None ("Under", "Above", "Between")
-        value_1: int | None
-        value_2: int | None
+    Create or update FAISS index with job embeddings and ID mapping.
     """
-    query = request.query.strip()
-    location = (request.location or "").strip()
-    top_k = request.top_k or 5
-    salary_filter = request.salary_filter
-    value_1 = request.value_1 or 0
-    value_2 = request.value_2 or 0
-
-    # 1️⃣ Early exit if query empty
-    if not query:
-        return []
-
-    # 2️⃣ Encode query
-    query_emb = model.encode([query]).astype("float32")
-
-    # 3️⃣ Search in FAISS
-    search_pool = min(100, len(df))  # search top 100 for efficiency
-    distances, indices = index.search(query_emb, search_pool)
-
-    # 4️⃣ Compute similarity scores
-    similarity_scores = 1 / (1 + np.abs(distances[0]))
-
-    # 5️⃣ Fetch results from DataFrame
-    results = df.iloc[indices[0]].copy()
-    results["similarity_score"] = similarity_scores.round(3)
-
-    # 6️⃣ Apply location filter
-    if location:
-        results = results[results["job_city"].str.lower().str.strip() == location.lower()]
-
-    # 7️⃣ Apply salary filter
-    if salary_filter == "Under":
-        results = results[results["average_salary"] < value_1]
-    elif salary_filter == "Above":
-        results = results[results["average_salary"] > value_1]
-    elif salary_filter == "Between":
-        results = results[
-            (results["average_salary"] >= value_1) & (results["average_salary"] <= value_2)
-        ]
-
-    # 8️⃣ Apply minimum similarity threshold
-    results = results[results["similarity_score"] > 0.01]  # adjust threshold if needed
-
-    # 9️⃣ Limit to top_k
-    results = results.sort_values(by="similarity_score", ascending=False).head(top_k)
-
-    # 1️⃣0️⃣ Return JSON-friendly list
-    results_json = results[[
-        "job_id", "company_id", "company_name", 
-        "job_title", "job_key_skills", "job_city", 
-        "average_salary", "similarity_score"
-    ]].to_dict(orient="records")
-
-    return results_json
+    index_file = "faiss_jobs.index"
+    mapping_file = "job_mapping.pkl"
+ 
+    dim = embeddings.shape[1]
+ 
+    # --- Load or create FAISS index ---
+    if os.path.exists(index_file):
+        index = faiss.read_index(index_file)
+        if index.d != dim:
+            raise ValueError(
+                f"Embedding dimension mismatch: index={index.d}, new={dim}"
+            )
+    else:
+        index = faiss.IndexFlatL2(dim)
+ 
+    # --- Load or create ID mapping ---
+    if os.path.exists(mapping_file):
+        with open(mapping_file, "rb") as f:
+            id_mapping = pickle.load(f)
+    else:
+        id_mapping = []
+ 
+    # --- Add only new jobs ---
+    new_embeddings = []
+    new_ids = []
+    existing_ids = set(id_mapping)
+ 
+    for job_id, emb in zip(job_ids, embeddings):
+        if job_id not in existing_ids:  # avoid duplicates
+            new_ids.append(job_id)
+            new_embeddings.append(emb)
+ 
+    if new_embeddings:
+        index.add(np.array(new_embeddings).astype("float32"))
+        id_mapping.extend(new_ids)
+ 
+        # Save updated files
+        faiss.write_index(index, index_file)
+        with open(mapping_file, "wb") as f:
+            pickle.dump(id_mapping, f)
+ 
+        print(f"✅ Added {len(new_ids)} new jobs to FAISS index")
+    else:
+        print("ℹ️ No new jobs to add")
+ 
+    print(f"📊 Total indexed jobs: {len(id_mapping)}")

@@ -1,3 +1,5 @@
+from datetime import datetime
+import os
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import faiss
@@ -7,6 +9,7 @@ from sentence_transformers import SentenceTransformer
 import pandas as pd
 from apscheduler.schedulers.background import BackgroundScheduler
 import threading
+from incremental_pipeline import incremental_main
 
 app = FastAPI(title="Job Search API", description="Semantic job search using FAISS", version="1.0")
 
@@ -29,30 +32,69 @@ def reload_data():
     global index, df
 
     with lock:
-        print("🔁 Reloading FAISS index + job data...")
+        print("\n🔁 Reloading FAISS index + job data...")
+
+        # --- Check FAISS index exists ---
+        if not os.path.exists(FAISS_INDEX_PATH):
+            print(f"⚠ FAISS index not found at: {os.path.abspath(FAISS_INDEX_PATH)}")
+            print("⚠ Skipping reload. Run index builder to generate the file.")
+            index = None
+            return
 
         # Load FAISS index
-        index = faiss.read_index(FAISS_INDEX_PATH)
+        try:
+            index = faiss.read_index(FAISS_INDEX_PATH)
+            print("📌 FAISS index loaded.")
+        except Exception as e:
+            print(f"❌ Error reading FAISS index: {e}")
+            index = None
+            return
+
+        # --- Check job data file exists ---
+        if not os.path.exists(JOB_DATA_PATH):
+            print(f"⚠ Job data file not found at: {os.path.abspath(JOB_DATA_PATH)}")
+            df = None
+            return
 
         # Load dataframe
-        with open(JOB_DATA_PATH, "rb") as f:
-            df = pickle.load(f)
+        try:
+            with open(JOB_DATA_PATH, "rb") as f:
+                df = pickle.load(f)
+            print("📌 Job data loaded.")
+        except Exception as e:
+            print(f"❌ Error loading job data: {e}")
+            df = None
+            return
 
+        # Clean column names
         df.columns = df.columns.str.strip().str.lower().str.replace(" ", "_")
 
-        # Add average salary column to avoid errors
+        # Add average_salary if missing
         if "average_salary" not in df.columns:
-            df["average_salary"] = (df["job_minimum_salary"] + df["job_maximum_salary"]) / 2
+            df["average_salary"] = (
+                df["job_minimum_salary"] + df["job_maximum_salary"]
+            ) / 2
 
         print("✅ Reload complete!")
 
+
 # -------- Initial Load --------
-reload_data()
+@app.on_event("startup")
+def startup_event():
+    reload_data()
+    incremental_main()
 
 # -------- Scheduler (every 10 minutes) --------
 scheduler = BackgroundScheduler()
 scheduler.add_job(reload_data, "interval", minutes=5)
+scheduler.add_job(incremental_main, "interval", minutes=5)
 scheduler.start()
+# -----------------------------
+# shutdown Request 
+# -----------------------------
+@app.on_event("shutdown")
+def shutdown_event():
+    scheduler.shutdown()
 
 # -----------------------------
 # Pydantic Request Model
