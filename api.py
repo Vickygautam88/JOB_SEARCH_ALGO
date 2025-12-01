@@ -86,8 +86,8 @@ def startup_event():
 
 # -------- Scheduler (every 10 minutes) --------
 scheduler = BackgroundScheduler()
-scheduler.add_job(reload_data, "interval", minutes=5)
-scheduler.add_job(incremental_main, "interval", minutes=5)
+scheduler.add_job(reload_data, "interval", minutes=60)
+scheduler.add_job(incremental_main, "interval", minutes=60)
 scheduler.start()
 # -----------------------------
 # shutdown Request 
